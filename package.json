@@ -1,0 +1,5 @@
+{
+  "name": "kecir",
+  "version": "0.1.0",
+  "description": "Nosniff check checks for media types (typescript, single file, no dependencies)"
+}
