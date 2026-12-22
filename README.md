@@ -1,98 +1,89 @@
 # kecir
 
-Use kecir when you want nosniff check on media types to fail loudly in CI instead of quietly in production.
+Email subaddress finder CLI: kecir goes through an export of customer addresses and shows which of them are one person wearing several tags.
 
-Nosniff check checks for media types (typescript, single file, no dependencies)
+kecir groups plus aliases in contact lists and is written in Perl
 
-## Documentation
+## Further pages
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
+- USAGE.md, the command reference
+- DESIGN.md, how grouping rules were chosen
 
-## The problem
+## Background
 
-What goes wrong in practice: browsers sniff content and may ignore a declared type unless nosniff is set; and separately, type and subtype are case-insensitive, parameter values may not be.
+A shop offers one discount per customer, and the same buyer registers as `kim+a`, `kim+b` and `k.i.m` to collect three. The opposite mistake also costs money: merging two real people because a provider treats dots as significant.
 
-## Setup
-
-```sh
-npm install github:tahuq/kecir
-```
-
-Zero dependencies; requires Node 20 or newer.
-
-## Quick start
+## Usage
 
 ```sh
-npx kecir sample.mime
+kecir group subscribers.txt
 ```
 
-From code:
+As a module:
 
-```ts
-import { run } from "./index";
-
-process.exitCode = run(["--apply", "sample.mime"]);
+```perl
+use Aliro;
+my @clusters = Aliro->new(rules => 'providers.conf')->cluster(\@addresses);
+printf "%d clusters\n", scalar @clusters;
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+It leaves with 0 if every address is unique, 10 if aliases were grouped, and 20 if the list was unreadable.
 
-## Command-line options
+## Behaviour worth knowing
 
-| Option | Effect |
+- Some hosts use a hyphen as the tag separator, so `+` is not universal.
+- Dot removal applies only to providers listed as ignoring dots.
+- A leading plus with nothing before it is not a tag and is left as typed.
+- Two domains can deliver into one mailbox, which `providers.conf` can declare.
+
+## Installation
+
+```sh
+perl Makefile.PL && make && make install
+```
+
+Perl 5.34 with core modules only.
+
+## Switches
+
+| Switch | Result |
 |---|---|
-| `--json` | emit a JSON array of findings |
-| `--stop` | halt after the first failing check |
-| `--first N` | check only the first N types |
-| `--apply` | write fixes to a new file |
+| `--csv-column 3` | read addresses from that column |
+| `--merge-only` | print just the clusters with two or more members |
+| `--canonical` | output one representative per cluster |
+| `--explain` | name the rule that joined each pair |
 
-## Checks
+## Gaps
 
-- Multipart boundaries must not appear inside any part body.
-- Application/octet-stream is the safe default for unknown binary data.
-- File extensions map to types differently across operating systems.
-- Parameters like charset are part of the media type and change its meaning.
+Forwarding services that mint random aliases cannot be linked, since nothing in the text connects them.
 
-## Common questions
+## Contributing
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+New provider rules need a public statement from that provider about how it delivers. Guesses are declined.
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+## Notes on subaddressing
 
+The tag is the part between the separator and the at sign. Delivery ignores it, yet filters on the receiving side can sort by it, which is why people use it to trace who sold their address. Some web forms reject the plus character although the standard permits it. Stripping tags before sending mail defeats the owner's filters, so canonical forms belong in comparison only. Company servers vary and may treat tagged addresses as unknown recipients.
 
-## Not supported
-
-Regional variants are recognised but not normalised.
-
-## Reporting issues
-
-Please paste the exact input; most bugs are edge cases.
-
-## Reference
-
-Browsers sniff content and may ignore a declared type unless nosniff is set. Type and subtype are case-insensitive, parameter values may not be. Multipart boundaries must not appear inside any part body. Application/octet-stream is the safe default for unknown binary data. File extensions map to types differently across operating systems. Parameters like charset are part of the media type and change its meaning.
-
-## Example run
+## A grouped list
 
 ```
-[OK] kecir type=1 browsers sniff content and may ignore a declared type unless
-[WARN] kecir type=2 type and subtype are case-insensitive, parameter values may 
-[OK] kecir type=3 multipart boundaries must not appear inside any part body
-[OK] kecir type=4 application/octet-stream is the safe default for unknown bin
-[WARN] kecir type=5 file extensions map to types differently across operating sy
-[FIXABLE] kecir type=6 parameters like charset are part of the media type and chang
+cluster 1 (3)  kim@post.example  kim+shop@post.example  k.im@post.example
+               joined by: tag, dots
+cluster 2 (2)  ops-alerts@list.example  ops@list.example
+               joined by: hyphen tag
+kept apart     j.doe@corp.internal  jdoe@corp.internal   (dots significant)
+3 clusters from 11 addresses
 ```
 
-## How it is tested
+## Verification
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Address sets with known owners are kept in `t/`, along with the grouping each must yield. A false merge counts as a worse failure than a missed one and blocks a release.
 
-## Principles
+## Decisions
 
-Stable ordering of results. Everything is a command-line option. Unclear input is flagged rather than interpreted.
+When no rule covers a domain, kecir strips the plus tag and nothing else, the most conservative reading. Stored data is never rewritten; clusters are a report for a human to act on. Members are sorted alphabetically inside each cluster and clusters by size, so two runs over one export can be compared directly.
 
 ## Releases
 
-- No release yet.
+- 1.2: hyphen tags and domain equivalence.
